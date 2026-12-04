@@ -1287,7 +1287,13 @@ void SampleForgeAudioProcessor::setStateInformation(const void* data, int sizeIn
 
 bool SampleForgeAudioProcessor::savePresetToFile(const juce::File& file)
 {
-    return buildStateXml(file.getParentDirectory())->writeTo(file);
+    auto xml = buildStateXml(file.getParentDirectory());
+    xml->removeAttribute("presetFile");     // a preset is wherever its file is
+    if (!xml->writeTo(file))
+        return false;
+
+    apvts.state.setProperty("presetFile", file.getFullPathName(), nullptr);
+    return true;
 }
 
 bool SampleForgeAudioProcessor::loadPresetFromFile(const juce::File& file)
@@ -1298,7 +1304,14 @@ bool SampleForgeAudioProcessor::loadPresetFromFile(const juce::File& file)
         return false;
 
     restoreStateFromXml(*xmlState, file.getParentDirectory());
+    apvts.state.setProperty("presetFile", file.getFullPathName(), nullptr);
     return true;
+}
+
+juce::File SampleForgeAudioProcessor::getPresetFile() const
+{
+    const auto path = apvts.state.getProperty("presetFile").toString();
+    return juce::File::isAbsolutePath(path) ? juce::File(path) : juce::File();
 }
 
 //==============================================================================

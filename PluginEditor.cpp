@@ -489,7 +489,9 @@ SampleForgeAudioProcessorEditor::SampleForgeAudioProcessorEditor(SampleForgeAudi
     savePresetButton.setButtonText("Save Preset...");
     savePresetButton.onClick = [this]
     {
-        fileChooser = std::make_unique<juce::FileChooser>("Save preset...", juce::File(), "*.sfpreset");
+        // Starting on the current preset prefills its name; keeping it then asks
+        // before replacing the file (cancelling that returns to the name field).
+        fileChooser = std::make_unique<juce::FileChooser>("Save preset...", audioProcessor.getPresetFile(), "*.sfpreset");
 
         auto flags = juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles
                    | juce::FileBrowserComponent::warnAboutOverwriting;
