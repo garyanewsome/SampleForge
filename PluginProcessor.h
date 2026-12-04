@@ -412,7 +412,7 @@ private:
     std::atomic<float>* arpLatch = nullptr;
 
     void appendArpLaneXml(juce::XmlElement& xml) const;
-    void restoreArpLaneXml(const juce::XmlElement& xml);
+    void restoreArpLaneXml(const juce::XmlElement* lane);
 
     int selectedZoneIndex = -1;
 

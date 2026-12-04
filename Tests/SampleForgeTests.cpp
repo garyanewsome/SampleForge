@@ -945,6 +945,70 @@ int main(int argc, char** argv)
         }
     }
 
+    {
+        std::cout << "[16] Save Preset starts on the current preset, and re-saving it keeps the edits\n";
+        auto dir = tempDir().getChildFile("resave"); dir.deleteRecursively(); dir.createDirectory();
+        auto wav = makeWav("resave/tone.wav", 48000, 24000, 0, 220.0f);
+        auto preset = dir.getChildFile("My Kit.sfpreset");
+
+        Rig r;
+        check(r.proc.getPresetFile() == juce::File(), "a new instrument has no current preset");
+        r.proc.addZoneFromFile(wav); r.proc.waitForLoads();
+        check(!r.proc.savePresetToFile(dir) && r.proc.getPresetFile() == juce::File(), "a failed save is not remembered");
+        check(r.proc.savePresetToFile(preset) && r.proc.getPresetFile() == preset, "saving remembers the file");
+
+        juce::MemoryBlock session; r.proc.getStateInformation(session);
+        Rig restored;
+        restored.proc.setStateInformation(session.getData(), (int) session.getSize()); restored.proc.waitForLoads();
+        check(restored.proc.getPresetFile() == preset, "the session remembers it");
+
+        auto copy = dir.getChildFile("Copy.sfpreset");
+        preset.copyFileTo(copy);
+        Rig q;
+        check(q.proc.loadPresetFromFile(copy), "a copied preset loads"); q.proc.waitForLoads();
+        check(q.proc.getPresetFile() == copy, "loading remembers the file actually opened");
+
+        // Load, edit, save over it, load again: twice, so stale data would show.
+        for (int key : { 20, 30 })
+        {
+            Rig a;
+            a.proc.loadPresetFromFile(preset); a.proc.waitForLoads();
+            a.proc.getZone(0)->keyLow = key;
+            check(a.proc.savePresetToFile(a.proc.getPresetFile()), "re-saved");
+            Rig b;
+            b.proc.loadPresetFromFile(preset); b.proc.waitForLoads();
+            auto* z = b.proc.getZone(0);
+            check(z != nullptr && z->keyLow.load() == key,
+                  "the re-saved edit is what loads (keyLow " + juce::String(z != nullptr ? z->keyLow.load() : -1)
+                      + ", expected " + juce::String(key) + ")");
+        }
+        auto xml = juce::parseXML(preset);
+        int zoneLists = 0;
+        if (xml != nullptr)
+            for (auto* e : xml->getChildWithTagNameIterator("ZONES")) { juce::ignoreUnused(e); ++zoneLists; }
+        check(zoneLists == 1, "the preset holds one zone list (" + juce::String(zoneLists) + ")");
+
+        // A file written by an earlier version: a stale list and lane before the current ones.
+        if (xml != nullptr && zoneLists == 1)
+        {
+            auto* stale = new juce::XmlElement(*xml->getChildByName("ZONES"));
+            stale->getChildByName("ZONE")->setAttribute("keyLow", 5);
+            xml->insertChildElement(stale, 0);
+            auto* staleLane = new juce::XmlElement("ARPLANE");
+            staleLane->setAttribute("numSteps", 3);
+            xml->insertChildElement(staleLane, 1);
+            auto old = dir.getChildFile("Old.sfpreset");
+            xml->writeTo(old);
+
+            Rig c;
+            c.proc.loadPresetFromFile(old); c.proc.waitForLoads();
+            auto* z = c.proc.getZone(0);
+            check(c.proc.getNumZones() == 1 && z != nullptr && z->keyLow.load() == 30 && c.proc.arpNumSteps == 16,
+                  "a file with stale lists loads the newest one");
+        }
+        dir.deleteRecursively();
+    }
+
     std::cout << (failures == 0 ? "\nALL PASSED\n" : "\nFAILURES: " + juce::String(failures) + "\n");
     return failures == 0 ? 0 : 1;
 }

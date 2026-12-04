@@ -1183,10 +1183,10 @@ void SampleForgeAudioProcessor::resetArpLane()
     }
 }
 
-void SampleForgeAudioProcessor::restoreArpLaneXml(const juce::XmlElement& xml)
+void SampleForgeAudioProcessor::restoreArpLaneXml(const juce::XmlElement* lane)
 {
     resetArpLane();
-    if (auto* lane = xml.getChildByName("ARPLANE"))
+    if (lane != nullptr)
     {
         arpNumSteps = juce::jlimit(1, arp::maxSteps, lane->getIntAttribute("numSteps", arp::maxSteps));
         size_t i = 0;
@@ -1203,13 +1203,30 @@ void SampleForgeAudioProcessor::restoreArpLaneXml(const juce::XmlElement& xml)
 
 void SampleForgeAudioProcessor::restoreStateFromXml(const juce::XmlElement& xmlState, const juce::File& presetFolder)
 {
-    apvts.replaceState(juce::ValueTree::fromXml(xmlState));
-    restoreArpLaneXml(xmlState);
+    // Earlier versions kept the loaded ZONES / ARPLANE in the state tree and
+    // wrote them out again ahead of the current ones on every save, so only the
+    // last zone list (and a lane that follows it) is current.
+    const juce::XmlElement* zonesXml = nullptr;
+    const juce::XmlElement* laneXml = nullptr;
+    for (auto* child : xmlState.getChildIterator())
+    {
+        if (child->hasTagName("ZONES"))        { zonesXml = child; laneXml = nullptr; }
+        else if (child->hasTagName("ARPLANE")) { laneXml = child; }
+    }
+
+    // Neither belongs in the parameter tree: buildStateXml() adds them afresh.
+    auto tree = juce::ValueTree::fromXml(xmlState);
+    for (auto* tag : { "ZONES", "ARPLANE" })
+        for (auto old = tree.getChildWithName(tag); old.isValid(); old = tree.getChildWithName(tag))
+            tree.removeChild(old, nullptr);
+
+    apvts.replaceState(tree);
+    restoreArpLaneXml(laneXml);
 
     // Parse the zone list here (cheap), decode the audio on the loader thread.
     // The current zones keep playing until the whole new set is ready.
     auto entries = std::make_shared<std::vector<RestoreEntry>>();
-    if (auto* zonesXml = xmlState.getChildByName("ZONES"))
+    if (zonesXml != nullptr)
     {
         for (auto* zoneXml = zonesXml->getChildByName("ZONE"); zoneXml != nullptr;
              zoneXml = zoneXml->getNextElementWithTagName("ZONE"))
