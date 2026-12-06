@@ -294,6 +294,9 @@ public:
     // living in its own file instead of embedded in a DAW project.
     bool savePresetToFile(const juce::File& file);
     bool loadPresetFromFile(const juce::File& file);
+    // The .sfpreset last saved or loaded (saved with the session), or File() if
+    // none. The save dialog starts on it so re-saving keeps the name.
+    juce::File getPresetFile() const;
 
     // Asynchronous: queues the file to be decoded on a background thread and
     // returns immediately. When decoding finishes (on the message thread) the
@@ -409,7 +412,7 @@ private:
     std::atomic<float>* arpLatch = nullptr;
 
     void appendArpLaneXml(juce::XmlElement& xml) const;
-    void restoreArpLaneXml(const juce::XmlElement& xml);
+    void restoreArpLaneXml(const juce::XmlElement* lane);
 
     int selectedZoneIndex = -1;
 
